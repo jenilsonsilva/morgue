@@ -1,28 +1,35 @@
 (function () {
-    var tema = 'claro';
-    try {
-        if (localStorage.getItem('tema') === 'escuro') {
-            tema = 'escuro';
-        }
-    } catch (erro) {}
+    const chave = 'morgue_tema';
+    const root = document.documentElement;
 
-    document.documentElement.setAttribute('data-tema', tema);
+    function aplicarTema(tema) {
+        const valido = tema === 'escuro' ? 'escuro' : 'claro';
+        root.setAttribute('data-tema', valido);
+        try {
+            localStorage.setItem(chave, valido);
+        } catch (e) {}
 
-    function marcarBotoes() {
-        document.querySelectorAll('[data-tema-set]').forEach(function (botao) {
-            botao.classList.toggle('ativo', botao.getAttribute('data-tema-set') === tema);
+        document.querySelectorAll('[data-tema-set]').forEach(function (btn) {
+            btn.classList.toggle('ativo', btn.getAttribute('data-tema-set') === valido);
         });
     }
 
+    let inicial = 'claro';
+    try {
+        inicial = localStorage.getItem(chave) || 'claro';
+    } catch (e) {}
+    aplicarTema(inicial);
+
+    document.addEventListener('click', function (evento) {
+        const btn = evento.target.closest('[data-tema-set]');
+        if (!btn) return;
+        aplicarTema(btn.getAttribute('data-tema-set'));
+    });
+
     document.addEventListener('DOMContentLoaded', function () {
-        marcarBotoes();
-        document.querySelectorAll('[data-tema-set]').forEach(function (botao) {
-            botao.addEventListener('click', function () {
-                tema = botao.getAttribute('data-tema-set');
-                document.documentElement.setAttribute('data-tema', tema);
-                try { localStorage.setItem('tema', tema); } catch (erro) {}
-                marcarBotoes();
-            });
+        const atual = root.getAttribute('data-tema') || 'claro';
+        document.querySelectorAll('[data-tema-set]').forEach(function (btn) {
+            btn.classList.toggle('ativo', btn.getAttribute('data-tema-set') === atual);
         });
     });
 })();

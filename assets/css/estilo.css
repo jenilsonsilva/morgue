@@ -806,3 +806,450 @@ body {
         width: 100%;
     }
 }
+
+/* ===== PÁGINA CORPOS ===== */
+.corpos-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.corpos-kpi {
+    display: block;
+    text-decoration: none;
+    background: var(--superficie, #ffffff);
+    border: 1px solid var(--borda, #dad7d2);
+    border-radius: 14px;
+    padding: 14px 16px;
+    color: var(--texto, #111113);
+    transition: transform .15s ease, border-color .15s ease, background-color .15s ease;
+}
+
+.corpos-kpi:hover {
+    transform: translateY(-2px);
+    border-color: var(--laranja, #e8590c);
+}
+
+.corpos-kpi.ativo {
+    background: var(--laranja, #e8590c);
+    border-color: var(--laranja, #e8590c);
+    color: #ffffff;
+}
+
+.corpos-kpi .rotulo {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+    opacity: .85;
+}
+
+.corpos-kpi .numero {
+    display: block;
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1.2;
+    margin: 4px 0;
+}
+
+.corpos-kpi .legenda {
+    display: block;
+    font-size: 12px;
+    opacity: .75;
+}
+
+.corpos-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.corpos-toolbar .campo-busca {
+    position: relative;
+    min-width: 220px;
+    flex: 1 1 220px;
+    max-width: 320px;
+}
+
+.corpos-toolbar .campo-busca i {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    opacity: .65;
+}
+
+.corpos-toolbar .campo-busca input {
+    padding-left: 36px;
+    border-radius: 10px;
+}
+
+.chip-filtro {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    border: 1px solid var(--laranja, #e8590c);
+    text-decoration: none;
+    color: inherit;
+}
+
+.badge-estado {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.badge-estado.ok {
+    background: rgba(31, 157, 98, .14);
+    color: #0e5a36;
+}
+
+.badge-estado.pend {
+    background: rgba(217, 148, 12, .18);
+    color: #6e4406;
+}
+
+.badge-estado.ent {
+    background: rgba(100, 100, 110, .16);
+    color: inherit;
+}
+
+html[data-tema="escuro"] .badge-estado.ok {
+    background: rgba(61, 214, 140, .15);
+    color: #3dd68c;
+}
+
+html[data-tema="escuro"] .badge-estado.pend {
+    background: rgba(245, 184, 61, .15);
+    color: #f5b83d;
+}
+
+.acao-icone {
+    display: inline-flex;
+    width: 30px;
+    height: 30px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.acao-icone:hover {
+    background: var(--laranja, #e8590c);
+    color: #ffffff;
+}
+
+body.menu-recolhido .sidebar,
+body.menu-recolhido aside.sidebar,
+body.menu-recolhido .menu-lateral,
+body.sidebar-colapsada .sidebar,
+body.sidebar-colapsada aside.sidebar,
+body.sidebar-colapsada .menu-lateral {
+    width: 76px !important;
+    min-width: 76px !important;
+}
+
+body.menu-recolhido .sidebar .texto-menu,
+body.menu-recolhido .sidebar .nav-label,
+body.menu-recolhido .menu-lateral span:not(.bi),
+body.sidebar-colapsada .sidebar .texto-menu,
+body.sidebar-colapsada .sidebar .nav-label,
+body.sidebar-colapsada .menu-lateral span:not(.bi) {
+    display: none !important;
+}
+
+@media (max-width: 900px) {
+    .corpos-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 560px) {
+    .corpos-kpis {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media print {
+    @page {
+        size: A4 portrait;
+        margin: 12mm;
+    }
+
+    .sidebar,
+    aside,
+    nav,
+    header,
+    .topbar,
+    .topo,
+    .cabecalho-pagina,
+    .corpos-kpis,
+    .corpos-toolbar,
+    .paginacao-corpos,
+    .acao-icone,
+    .alert,
+    .btn,
+    .btn-laranja {
+        display: none !important;
+    }
+
+    html,
+    body,
+    .conteudo,
+    .main-content,
+    .container,
+    .container-fluid {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        background: #ffffff !important;
+        color: #111113 !important;
+    }
+
+    .painel-corpos {
+        border: 1px solid #d0d0d0 !important;
+        box-shadow: none !important;
+        border-radius: 8px !important;
+        padding: 12px !important;
+    }
+
+    .painel-corpos::before {
+        content: "Relatório de Corpos — Registos";
+        display: block;
+        font-size: 16px;
+        font-weight: 700;
+        margin-bottom: 10px;
+    }
+
+    .table th:last-child,
+    .table td:last-child {
+        display: none !important;
+    }
+}
+
+/* ===== PÁGINA CORPOS E RECOLHIMENTO DO MENU ===== */
+.app.menu-recolhido .barra-lateral {
+    width: 76px;
+    min-width: 76px;
+}
+
+.app.menu-recolhido .barra-lateral .marca-texto,
+.app.menu-recolhido .barra-lateral nav a span,
+.app.menu-recolhido .barra-lateral .barra-rodape a span {
+    display: none;
+}
+
+.corpos-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.corpos-kpi {
+    display: block;
+    text-decoration: none;
+    background: var(--superficie, #ffffff);
+    border: 1px solid var(--borda, #dad7d2);
+    border-radius: 14px;
+    padding: 14px 16px;
+    color: var(--texto, #111113);
+    transition: transform .15s ease, border-color .15s ease, background-color .15s ease;
+}
+
+.corpos-kpi:hover {
+    transform: translateY(-2px);
+    border-color: var(--laranja, #e8590c);
+}
+
+.corpos-kpi.ativo {
+    background: var(--laranja, #e8590c);
+    border-color: var(--laranja, #e8590c);
+    color: #ffffff;
+}
+
+.corpos-kpi .rotulo {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+    opacity: .85;
+}
+
+.corpos-kpi .numero {
+    display: block;
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1.2;
+    margin: 4px 0;
+}
+
+.corpos-kpi .legenda {
+    display: block;
+    font-size: 12px;
+    opacity: .75;
+}
+
+.corpos-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.corpos-toolbar .campo-busca {
+    position: relative;
+    min-width: 220px;
+    flex: 1 1 220px;
+    max-width: 320px;
+}
+
+.corpos-toolbar .campo-busca i {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    opacity: .65;
+}
+
+.corpos-toolbar .campo-busca input {
+    padding-left: 36px;
+    border-radius: 10px;
+}
+
+.chip-filtro {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    border: 1px solid var(--laranja, #e8590c);
+    text-decoration: none;
+    color: inherit;
+}
+
+.badge-estado {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.badge-estado.ok {
+    background: rgba(31, 157, 98, .14);
+    color: #0e5a36;
+}
+
+.badge-estado.pend {
+    background: rgba(217, 148, 12, .18);
+    color: #6e4406;
+}
+
+.badge-estado.ent {
+    background: rgba(100, 100, 110, .16);
+    color: inherit;
+}
+
+html[data-tema="escuro"] .badge-estado.ok {
+    background: rgba(61, 214, 140, .15);
+    color: #3dd68c;
+}
+
+html[data-tema="escuro"] .badge-estado.pend {
+    background: rgba(245, 184, 61, .15);
+    color: #f5b83d;
+}
+
+.acao-icone {
+    display: inline-flex;
+    width: 30px;
+    height: 30px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.acao-icone:hover {
+    background: var(--laranja, #e8590c);
+    color: #ffffff;
+}
+
+@media (max-width: 900px) {
+    .corpos-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 560px) {
+    .corpos-kpis {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media print {
+    @page {
+        size: A4 portrait;
+        margin: 12mm;
+    }
+
+    .barra-lateral,
+    #barraLateral,
+    .topo,
+    .corpos-kpis,
+    .corpos-toolbar,
+    .paginacao-corpos,
+    .acao-icone,
+    .alert,
+    .btn,
+    .btn-laranja {
+        display: none !important;
+    }
+
+    html,
+    body,
+    .app,
+    .area-principal,
+    .conteudo {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        background: #ffffff !important;
+        color: #111113 !important;
+    }
+
+    .painel-corpos {
+        border: 1px solid #d0d0d0 !important;
+        box-shadow: none !important;
+        border-radius: 8px !important;
+        padding: 12px !important;
+    }
+
+    .painel-corpos::before {
+        content: "Relatório de Corpos — Registos";
+        display: block;
+        font-size: 16px;
+        font-weight: 700;
+        margin-bottom: 10px;
+    }
+
+    .table th:last-child,
+    .table td:last-child {
+        display: none !important;
+    }
+}

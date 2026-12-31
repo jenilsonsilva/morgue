@@ -2,80 +2,206 @@
 require_once __DIR__ . '/config/conexao.php';
 
 $pagina                = 'painel';
-$titulo                = 'Olá, Ana!';
 $subtituloTopo         = date('d/m/Y');
 $mostrarPesquisaPainel = true;
 
+$nomeSessao = trim((string) ($_SESSION['utilizador']['nome'] ?? ''));
+$primeiroNome = $nomeSessao !== '' ? explode(' ', $nomeSessao)[0] : 'Utilizador';
+$titulo = 'Olá, ' . $primeiroNome . '!';
+
 $dadosPainel = [
-    'em_conservacao'         => 14,
-    'pendentes_levantamento' => 11,
-    'gavetas_livres'         => 10,
-    'gavetas_total'          => 24,
-    'gavetas_ocupadas'       => 11,
-    'gavetas_pendentes'      => 3,
-    'ocorrencias_abertas'    => 2,
-    'ocorrencias_energia'    => 1,
-    'entradas_7d'            => [4, 6, 3, 5, 7, 4, 3],
-    'saidas_7d'              => [3, 4, 4, 2, 5, 6, 2],
-    'ultimos_corpos'         => [
-        ['codigo' => 'COR-2026-0016', 'nome' => 'Teresa Demo',      'gaveta' => '8',  'estado' => 'Em conservação'],
-        ['codigo' => 'COR-2026-0013', 'nome' => 'Não identificado', 'gaveta' => '11', 'estado' => 'Pendente identificação'],
-        ['codigo' => 'COR-2026-0011', 'nome' => 'João Demo',        'gaveta' => '-',  'estado' => 'Entregue'],
-    ],
+    'em_conservacao'         => 0,
+    'pendentes_levantamento' => 0,
+    'gavetas_total'          => 0,
+    'gavetas_ocupadas'       => 0,
+    'gavetas_pendentes'      => 0,
+    'gavetas_livres'         => 0,
+    'ocorrencias_abertas'    => 0,
+    'ocorrencias_energia'    => 0,
+    'datas_7d'               => [],
+    'rotulos_7d'             => [],
+    'entradas_7d'            => [0, 0, 0, 0, 0, 0, 0],
+    'saidas_7d'              => [0, 0, 0, 0, 0, 0, 0],
+    'ultimos_corpos'         => [],
 ];
+
+$diasSemanaPt = [
+    1 => 'Seg',
+    2 => 'Ter',
+    3 => 'Qua',
+    4 => 'Qui',
+    5 => 'Sex',
+    6 => 'Sáb',
+    7 => 'Dom',
+];
+
+for ($i = 6; $i >= 0; $i--) {
+    $ts = strtotime("-{$i} days");
+    $dadosPainel['datas_7d'][]   = date('Y-m-d', $ts);
+    $dadosPainel['rotulos_7d'][] = $i === 0 ? 'Hoje' : ($diasSemanaPt[(int) date('N', $ts)] ?? date('d/m', $ts));
+}
+
+$erroBanco = false;
 
 if (isset($pdo) && $pdo instanceof PDO) {
     try {
-        $gavetas = $pdo->query("
+        $totalGavetas = (int) $pdo->query("
+            SELECT COUNT(*) FROM gavetas WHERE activa = 1
+        ")->fetchColumn();
+
+        $ocupadasGavetas = (int) $pdo->query("
+            SELECT COUNT(DISTINCT gaveta_id)
+            FROM corpos
+            WHERE estado = 'em_conservacao'
+              AND gaveta_id IS NOT NULL
+              AND nao_identificado = 0
+        ")->fetchColumn();
+
+        $pendentesGavetas = (int) $pdo->query("
+            SELECT COUNT(DISTINCT gaveta_id)
+            FROM corpos
+            WHERE estado = 'em_conservacao'
+              AND gaveta_id IS NOT NULL
+              AND nao_identificado = 1
+        ")->fetchColumn();
+
+        $dadosPainel['gavetas_total']     = $totalGavetas;
+        $dadosPainel['gavetas_ocupadas']  = $ocupadasGavetas;
+        $dadosPainel['gavetas_pendentes'] = $pendentesGavetas;
+        $dadosPainel['gavetas_livres']    = max(0, $totalGavetas - $ocupadasGavetas - $pendentesGavetas);
+
+        $corposKpi = $pdo->query("
             SELECT
-                COUNT(*) AS total,
-                SUM(CASE WHEN estado = 'ocupada' THEN 1 ELSE 0 END) AS ocupadas,
-                SUM(CASE WHEN estado = 'pendente' THEN 1 ELSE 0 END) AS pendentes,
-                SUM(CASE WHEN estado = 'livre' THEN 1 ELSE 0 END) AS livres
-            FROM gavetas
+                SUM(CASE WHEN estado = 'em_conservacao' THEN 1 ELSE 0 END) AS conservacao,
+                SUM(CASE WHEN estado = 'em_conservacao' AND nao_identificado = 0 THEN 1 ELSE 0 END) AS pendentes_lev
+            FROM corpos
         ")->fetch();
 
-        if ($gavetas && (int) $gavetas['total'] > 0) {
-            $dadosPainel['gavetas_total']     = (int) $gavetas['total'];
-            $dadosPainel['gavetas_ocupadas']  = (int) ($gavetas['ocupadas'] ?? 0);
-            $dadosPainel['gavetas_pendentes'] = (int) ($gavetas['pendentes'] ?? 0);
-            $dadosPainel['gavetas_livres']    = (int) ($gavetas['livres'] ?? 0);
+        if ($corposKpi) {
+            $dadosPainel['em_conservacao']         = (int) ($corposKpi['conservacao'] ?? 0);
+            $dadosPainel['pendentes_levantamento'] = (int) ($corposKpi['pendentes_lev'] ?? 0);
+        }
+
+        $ocorrenciasKpi = $pdo->query("
+            SELECT
+                COUNT(*) AS abertas,
+                SUM(CASE WHEN tipo = 'falha_energia' THEN 1 ELSE 0 END) AS energia
+            FROM ocorrencias
+            WHERE estado = 'aberta'
+        ")->fetch();
+
+        if ($ocorrenciasKpi) {
+            $dadosPainel['ocorrencias_abertas'] = (int) ($ocorrenciasKpi['abertas'] ?? 0);
+            $dadosPainel['ocorrencias_energia'] = (int) ($ocorrenciasKpi['energia'] ?? 0);
+        }
+
+        $stmtMov = $pdo->prepare("
+            SELECT
+                DATE(data_hora) AS dia,
+                SUM(CASE WHEN tipo = 'entrada' THEN 1 ELSE 0 END) AS entradas,
+                SUM(CASE WHEN tipo = 'saida' THEN 1 ELSE 0 END) AS saidas
+            FROM movimentos_gaveta
+            WHERE data_hora >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+            GROUP BY DATE(data_hora)
+        ");
+        $stmtMov->execute();
+        $mapaMov = [];
+        foreach ($stmtMov->fetchAll() as $row) {
+            $mapaMov[$row['dia']] = [
+                'entradas' => (int) ($row['entradas'] ?? 0),
+                'saidas'   => (int) ($row['saidas'] ?? 0),
+            ];
+        }
+
+        foreach ($dadosPainel['datas_7d'] as $idx => $diaIso) {
+            $dadosPainel['entradas_7d'][$idx] = $mapaMov[$diaIso]['entradas'] ?? 0;
+            $dadosPainel['saidas_7d'][$idx]   = $mapaMov[$diaIso]['saidas'] ?? 0;
+        }
+
+        $ultimos = $pdo->query("
+            SELECT
+                c.codigo,
+                c.nome,
+                c.estado,
+                c.nao_identificado,
+                g.numero AS gaveta_numero
+            FROM corpos c
+            LEFT JOIN gavetas g ON g.id = c.gaveta_id
+            ORDER BY c.id DESC
+            LIMIT 5
+        ")->fetchAll();
+
+        foreach ($ultimos as $linha) {
+            $naoId = (int) ($linha['nao_identificado'] ?? 0) === 1;
+            $estadoRaw = (string) ($linha['estado'] ?? '');
+
+            if ($estadoRaw === 'entregue') {
+                $estadoTexto = 'Entregue';
+            } elseif ($naoId) {
+                $estadoTexto = 'Pendente identificação';
+            } else {
+                $estadoTexto = 'Em conservação';
+            }
+
+            $nomeTexto = trim((string) ($linha['nome'] ?? ''));
+            if ($nomeTexto === '' || $naoId) {
+                $nomeTexto = 'Não identificado';
+            }
+
+            $gavetaTexto = $linha['gaveta_numero'] !== null && $estadoRaw !== 'entregue'
+                ? (string) $linha['gaveta_numero']
+                : '-';
+
+            $dadosPainel['ultimos_corpos'][] = [
+                'codigo' => (string) ($linha['codigo'] ?? ''),
+                'nome'   => $nomeTexto,
+                'gaveta' => $gavetaTexto,
+                'estado' => $estadoTexto,
+            ];
         }
     } catch (Throwable $erro) {
-        // Mantém fallback quando a tabela ainda não tem os estados esperados
+        $erroBanco = true;
     }
+} else {
+    $erroBanco = true;
 }
 
 require __DIR__ . '/includes/cabecalho.php';
 ?>
 
+<?php if ($erroBanco): ?>
+    <div class="alert alert-warning py-2">
+        Não foi possível consultar todos os dados da base de dados. Os contadores mostram o estado disponível.
+    </div>
+<?php endif; ?>
+
 <section class="kpis-grid">
     <a href="<?= BASE_URL ?>/corpos.php?estado=em_conservacao" class="kpi-card destaque">
         <span class="titulo">Em conservação</span>
         <span class="seta"><i class="bi bi-arrow-up-right"></i></span>
-        <strong class="valor" id="kpiConservacao">14</strong>
+        <strong class="valor" id="kpiConservacao"><?= (int) $dadosPainel['em_conservacao'] ?></strong>
         <small class="sub">corpos na câmara</small>
     </a>
 
     <a href="<?= BASE_URL ?>/levantamentos.php" class="kpi-card">
         <span class="titulo">Pendentes de levantamento</span>
         <span class="seta"><i class="bi bi-arrow-up-right"></i></span>
-        <strong class="valor" id="kpiPendentes">11</strong>
+        <strong class="valor" id="kpiPendentes"><?= (int) $dadosPainel['pendentes_levantamento'] ?></strong>
         <small class="sub">identificados, à espera da família</small>
     </a>
 
     <a href="<?= BASE_URL ?>/mapa.php?ver=livres" class="kpi-card">
         <span class="titulo">Gavetas livres</span>
         <span class="seta"><i class="bi bi-arrow-up-right"></i></span>
-        <strong class="valor" id="kpiGavetas">10 <span>/ 24</span></strong>
-        <small class="sub" id="kpiCapacidade">58% da capacidade usada</small>
+        <strong class="valor" id="kpiGavetas"><?= (int) $dadosPainel['gavetas_livres'] ?> <span>/ <?= (int) $dadosPainel['gavetas_total'] ?></span></strong>
+        <small class="sub" id="kpiCapacidade">0% da capacidade usada</small>
     </a>
 
     <a href="<?= BASE_URL ?>/ocorrencias.php?estado=aberta" class="kpi-card">
         <span class="titulo">Ocorrências abertas</span>
         <span class="seta"><i class="bi bi-arrow-up-right"></i></span>
-        <strong class="valor" id="kpiOcorrencias">2</strong>
-        <small class="sub" id="kpiOcorrenciasSub">1 de falha de energia</small>
+        <strong class="valor" id="kpiOcorrencias"><?= (int) $dadosPainel['ocorrencias_abertas'] ?></strong>
+        <small class="sub" id="kpiOcorrenciasSub"><?= (int) $dadosPainel['ocorrencias_energia'] ?> de falha de energia</small>
     </a>
 </section>
 
@@ -100,14 +226,14 @@ require __DIR__ . '/includes/cabecalho.php';
         <div class="rosca-caixa">
             <div class="anel-gavetas" id="anelGavetas">
                 <div class="anel-centro">
-                    <strong id="anelPct">58%</strong>
+                    <strong id="anelPct">0%</strong>
                     <small>ocupadas</small>
                 </div>
             </div>
             <div class="rosca-legenda">
-                <div id="legOcupadas"><i style="background:#E5484D;"></i>Ocupadas 11</div>
-                <div id="legPendentes"><i style="background:#E8A317;"></i>Pendentes 3</div>
-                <div id="legLivres"><i style="background:#2DB36F;"></i>Livres 10</div>
+                <div id="legOcupadas"><i style="background:#E5484D;"></i>Ocupadas 0</div>
+                <div id="legPendentes"><i style="background:#E8A317;"></i>Pendentes 0</div>
+                <div id="legLivres"><i style="background:#2DB36F;"></i>Livres 0</div>
             </div>
         </div>
     </article>
@@ -134,93 +260,118 @@ require __DIR__ . '/includes/cabecalho.php';
 </section>
 
 <script>
-    (function() {
-        const estado = <?= json_encode($dadosPainel, JSON_UNESCAPED_UNICODE) ?>;
-        const dias = ['Qui', 'Sex', 'Sáb', 'Dom', 'Seg', 'Ter', 'Hoje'];
+(function () {
+    const estado = <?= json_encode($dadosPainel, JSON_UNESCAPED_UNICODE) ?>;
+    const dias = estado.rotulos_7d || ['Qui', 'Sex', 'Sáb', 'Dom', 'Seg', 'Ter', 'Hoje'];
 
-        document.getElementById('btnMenuLateral')?.addEventListener('click', function() {
-            document.getElementById('app')?.classList.toggle('recolhido');
-        });
+    document.getElementById('btnMenuLateral')?.addEventListener('click', function () {
+        document.getElementById('app')?.classList.toggle('recolhido');
+    });
 
-        function classeChip(texto) {
-            if (texto === 'Em conservação') return 'estado-ok';
-            if (texto === 'Entregue') return 'estado-ent';
-            return 'estado-pend';
-        }
+    function escaparHtml(valor) {
+        return String(valor ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
 
-        function desenhar() {
-            const total = Math.max(1, estado.gavetas_total);
-            const oc = Math.max(0, estado.gavetas_ocupadas);
-            const pe = Math.max(0, estado.gavetas_pendentes);
-            const li = Math.max(0, total - oc - pe);
-            const pct = Math.round(((oc + pe) / total) * 100);
-            const escuro = document.documentElement.getAttribute('data-tema') === 'escuro';
+    function classeChip(texto) {
+        if (texto === 'Em conservação') return 'estado-ok';
+        if (texto === 'Entregue') return 'estado-ent';
+        return 'estado-pend';
+    }
 
-            document.getElementById('kpiConservacao').textContent = estado.em_conservacao;
-            document.getElementById('kpiPendentes').textContent = estado.pendentes_levantamento;
-            document.getElementById('kpiGavetas').innerHTML = li + ' <span>/ ' + total + '</span>';
-            document.getElementById('kpiCapacidade').textContent = pct + '% da capacidade usada';
-            document.getElementById('kpiOcorrencias').textContent = estado.ocorrencias_abertas;
-            document.getElementById('kpiOcorrenciasSub').textContent = estado.ocorrencias_energia + ' de falha de energia';
+    function desenhar() {
+        const total = Math.max(0, Number(estado.gavetas_total) || 0);
+        const oc = Math.max(0, Number(estado.gavetas_ocupadas) || 0);
+        const pe = Math.max(0, Number(estado.gavetas_pendentes) || 0);
+        const li = Math.max(0, total - oc - pe);
+        const pct = total > 0 ? Math.round(((oc + pe) / total) * 100) : 0;
+        const escuro = document.documentElement.getAttribute('data-tema') === 'escuro';
 
-            const corVermelho = '#E5484D';
-            const corAmarelo = escuro ? '#F5B83D' : '#E8A317';
-            const corVerde = escuro ? '#3DD68C' : '#2DB36F';
+        document.getElementById('kpiConservacao').textContent = estado.em_conservacao;
+        document.getElementById('kpiPendentes').textContent = estado.pendentes_levantamento;
+        document.getElementById('kpiGavetas').innerHTML = li + ' <span>/ ' + total + '</span>';
+        document.getElementById('kpiCapacidade').textContent = pct + '% da capacidade usada';
+        document.getElementById('kpiOcorrencias').textContent = estado.ocorrencias_abertas;
+        document.getElementById('kpiOcorrenciasSub').textContent = estado.ocorrencias_energia + ' de falha de energia';
+
+        const corVermelho = '#E5484D';
+        const corAmarelo  = escuro ? '#F5B83D' : '#E8A317';
+        const corVerde    = escuro ? '#3DD68C' : '#2DB36F';
+        const corVazio    = escuro ? '#2A2A30' : '#E4E1DC';
+
+        const anel = document.getElementById('anelGavetas');
+        if (total > 0 && (oc + pe + li) > 0) {
             const fimOc = (oc / total) * 100;
             const fimPe = ((oc + pe) / total) * 100;
-
-            const anel = document.getElementById('anelGavetas');
             anel.style.background = 'conic-gradient(' +
                 corVermelho + ' 0 ' + fimOc + '%,' +
                 corAmarelo + ' ' + fimOc + '% ' + fimPe + '%,' +
                 corVerde + ' ' + fimPe + '% 100%)';
-
-            document.getElementById('anelPct').textContent = pct + '%';
-            document.getElementById('legOcupadas').innerHTML = '<i style="background:' + corVermelho + ';"></i>Ocupadas ' + oc;
-            document.getElementById('legPendentes').innerHTML = '<i style="background:' + corAmarelo + ';"></i>Pendentes ' + pe;
-            document.getElementById('legLivres').innerHTML = '<i style="background:' + corVerde + ';"></i>Livres ' + li;
-
-            const maxBarra = Math.max(4, ...estado.entradas_7d, ...estado.saidas_7d);
-            document.getElementById('barrasPainel').innerHTML = dias.map(function(dia, i) {
-                const hE = Math.max(10, Math.round((estado.entradas_7d[i] / maxBarra) * 94));
-                const hS = Math.max(10, Math.round((estado.saidas_7d[i] / maxBarra) * 94));
-                return '<div class="barra-coluna">' +
-                    '<div class="barra-pares">' +
-                    '<div class="entrada" style="height:' + hE + 'px"></div>' +
-                    '<div class="saida" style="height:' + hS + 'px"></div>' +
-                    '</div>' +
-                    '<small>' + dia + '</small>' +
-                    '</div>';
-            }).join('');
-
-            const termo = (document.getElementById('pesquisaPainel')?.value || '').trim().toLowerCase();
-            const linhas = estado.ultimos_corpos.filter(function(c) {
-                return !termo ||
-                    c.codigo.toLowerCase().includes(termo) ||
-                    c.nome.toLowerCase().includes(termo) ||
-                    c.estado.toLowerCase().includes(termo);
-            });
-
-            document.getElementById('tabelaCorposPainel').innerHTML = linhas.map(function(c) {
-                return '<tr>' +
-                    '<td>' + c.codigo + '</td>' +
-                    '<td>' + c.nome + '</td>' +
-                    '<td>' + c.gaveta + '</td>' +
-                    '<td><span class="estado-chip ' + classeChip(c.estado) + '">' + c.estado + '</span></td>' +
-                    '</tr>';
-            }).join('');
+        } else {
+            anel.style.background = 'conic-gradient(' + corVazio + ' 0 100%)';
         }
 
-        document.getElementById('pesquisaPainel')?.addEventListener('input', desenhar);
+        document.getElementById('anelPct').textContent = pct + '%';
+        document.getElementById('legOcupadas').innerHTML = '<i style="background:' + corVermelho + ';"></i>Ocupadas ' + oc;
+        document.getElementById('legPendentes').innerHTML = '<i style="background:' + corAmarelo + ';"></i>Pendentes ' + pe;
+        document.getElementById('legLivres').innerHTML = '<i style="background:' + corVerde + ';"></i>Livres ' + li;
 
-        const obs = new MutationObserver(desenhar);
-        obs.observe(document.documentElement, {
-            attributes: true,
-            attributeFilter: ['data-tema']
+        const entradas = estado.entradas_7d || [0, 0, 0, 0, 0, 0, 0];
+        const saidas = estado.saidas_7d || [0, 0, 0, 0, 0, 0, 0];
+        const maxBarra = Math.max(1, ...entradas, ...saidas);
+
+        document.getElementById('barrasPainel').innerHTML = dias.map(function (dia, i) {
+            const valE = Number(entradas[i]) || 0;
+            const valS = Number(saidas[i]) || 0;
+            const hE = valE > 0 ? Math.max(8, Math.round((valE / maxBarra) * 94)) : 2;
+            const hS = valS > 0 ? Math.max(8, Math.round((valS / maxBarra) * 94)) : 2;
+            return '<div class="barra-coluna">' +
+                '<div class="barra-pares">' +
+                '<div class="entrada" style="height:' + hE + 'px" title="Entradas: ' + valE + '"></div>' +
+                '<div class="saida" style="height:' + hS + 'px" title="Saídas: ' + valS + '"></div>' +
+                '</div>' +
+                '<small>' + escaparHtml(dia) + '</small>' +
+                '</div>';
+        }).join('');
+
+        const termo = (document.getElementById('pesquisaPainel')?.value || '').trim().toLowerCase();
+        const lista = Array.isArray(estado.ultimos_corpos) ? estado.ultimos_corpos : [];
+        const linhas = lista.filter(function (c) {
+            return !termo ||
+                String(c.codigo || '').toLowerCase().includes(termo) ||
+                String(c.nome || '').toLowerCase().includes(termo) ||
+                String(c.estado || '').toLowerCase().includes(termo);
         });
 
-        desenhar();
-    })();
+        const tbody = document.getElementById('tabelaCorposPainel');
+        if (linhas.length === 0) {
+            const msg = termo
+                ? 'Nenhum corpo corresponde à pesquisa.'
+                : 'Nenhum corpo registado na base de dados.';
+            tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 texto-secundario">' + msg + '</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = linhas.map(function (c) {
+            return '<tr>' +
+                '<td>' + escaparHtml(c.codigo) + '</td>' +
+                '<td>' + escaparHtml(c.nome) + '</td>' +
+                '<td>' + escaparHtml(c.gaveta) + '</td>' +
+                '<td><span class="estado-chip ' + classeChip(c.estado) + '">' + escaparHtml(c.estado) + '</span></td>' +
+                '</tr>';
+        }).join('');
+    }
+
+    document.getElementById('pesquisaPainel')?.addEventListener('input', desenhar);
+
+    const obs = new MutationObserver(desenhar);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-tema'] });
+
+    desenhar();
+})();
 </script>
 
 <?php require __DIR__ . '/includes/rodape.php'; ?>
